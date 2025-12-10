@@ -1,6 +1,6 @@
 import logging
-from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
+from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, KeyboardButtonRequestChat, KeyboardButtonRequestUsers
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
 from config import BOT_TOKEN
 
 # Logging setup
@@ -9,114 +9,116 @@ logging.basicConfig(
     level=logging.INFO
 )
 
-# --- DUMMY DATA (Yahan aap apna data ya database jod sakte hain) ---
-DATA_STORE = {
-    "Group": [
-        {"name": "Python Developers", "id": "-100123456789"},
-        {"name": "Gaming Community", "id": "-100987654321"},
-    ],
-    "Channel": [
-        {"name": "Tech News Daily", "id": "-100112233445"},
-        {"name": "Crypto Alerts", "id": "-100556677889"},
-    ],
-    "User": [
-        {"name": "Amit Sharma", "id": "12345678"},
-        {"name": "Rohan Das", "id": "87654321"},
-    ],
-    "Bot": [
-        {"name": "Manager Bot", "id": "55667788"},
-        {"name": "Music Player", "id": "99887766"},
-    ]
-}
-
-# --- START COMMAND (Tile Window Open Karega) ---
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
-    Start command run karne par neeche 4 tiles (buttons) open honge.
+    Start command: Neeche 4 Tiles open karega.
+    Har button Telegram ki NATIVE list open karega.
     """
-    # 2x2 Grid Layout for Tiles
-    keyboard = [
-        [KeyboardButton("👥 Group"), KeyboardButton("📢 Channel")],
-        [KeyboardButton("👤 User"), KeyboardButton("🤖 Bot")]
-    ]
     
-    # resize_keyboard=True se buttons compact (tile jaise) dikhte hain
-    reply_markup = ReplyKeyboardMarkup(keyboard, resize_keyboard=True, one_time_keyboard=False)
+    # --- Button 1: Group Select Karne ke liye ---
+    # chat_is_channel=False matlab Group
+    btn_group = KeyboardButton(
+        text="👥 Select Group",
+        request_chat=KeyboardButtonRequestChat(
+            request_id=1, 
+            chat_is_channel=False,
+            bot_is_member=False # True rakhne se wahi group dikhenge jaha bot add hai
+        )
+    )
+
+    # --- Button 2: Channel Select Karne ke liye ---
+    # chat_is_channel=True matlab Channel
+    btn_channel = KeyboardButton(
+        text="📢 Select Channel",
+        request_chat=KeyboardButtonRequestChat(
+            request_id=2, 
+            chat_is_channel=True,
+            bot_is_member=False
+        )
+    )
+
+    # --- Button 3: User Select Karne ke liye ---
+    # request_is_bot=False matlab sirf Insaan (Users) dikhenge
+    btn_user = KeyboardButton(
+        text="👤 Select User",
+        request_users=KeyboardButtonRequestUsers(
+            request_id=3, 
+            user_is_bot=False 
+        )
+    )
+
+    # --- Button 4: Bot Select Karne ke liye ---
+    # request_is_bot=True matlab sirf Bots dikhenge
+    btn_bot = KeyboardButton(
+        text="🤖 Select Bot",
+        request_users=KeyboardButtonRequestUsers(
+            request_id=4, 
+            user_is_bot=True
+        )
+    )
+
+    # 2x2 Layout Tiles
+    keyboard = [
+        [btn_group, btn_channel],
+        [btn_user, btn_bot]
+    ]
+
+    reply_markup = ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
     await update.message.reply_text(
-        "👋 **ID Manager Bot Started**\n\n"
-        "Neeche diye gaye Tiles me se category select karein:",
+        "👋 **ID Manager Bot**\n\n"
+        "Neeche diye gaye Tiles par click karein aur list se select karein.\n"
+        "Bot aapko uski **Real ID** nikaal kar dega.",
         reply_markup=reply_markup,
         parse_mode="Markdown"
     )
 
-# --- HANDLE CATEGORY SELECTION (Tile Click) ---
-async def handle_category(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """
-    Jab user tile par click karega, ye function list dikhayega.
-    """
-    text = update.message.text
-    category = text.replace("👥 ", "").replace("📢 ", "").replace("👤 ", "").replace("🤖 ", "") # Icon hatana
+async def handle_chat_shared(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Jab user koi Group ya Channel select karega"""
+    chat_info = update.message.chat_shared
+    chat_id = chat_info.chat_id
+    
+    # Pata lagana ki Group hai ya Channel (Request ID se)
+    req_id = chat_info.request_id
+    category = "Channel" if req_id == 2 else "Group"
 
-    if category in DATA_STORE:
-        items = DATA_STORE[category]
-        
-        # List banana (Inline Buttons ke roop me)
-        keyboard = []
-        for item in items:
-            # Button ka data format: "SELECT|Category|Name|ID"
-            callback_data = f"SEL|{category}|{item['name']}|{item['id']}"
-            keyboard.append([InlineKeyboardButton(f"{item['name']}", callback_data=callback_data)])
-        
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        
+    await update.message.reply_text(
+        f"📂 **Category:** {category}\n"
+        f"🆔 **ID:** `{chat_id}`",
+        parse_mode="Markdown"
+    )
+
+async def handle_users_shared(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Jab user koi User ya Bot select karega"""
+    users_info = update.message.users_shared
+    
+    # Users ki list aati hai (lekin humne single select rakha hai)
+    for user_id in users_info.user_ids:
+        # Pata lagana ki Bot hai ya User (Request ID se)
+        req_id = users_info.request_id
+        category = "Bot" if req_id == 4 else "User"
+
         await update.message.reply_text(
-            f"📂 **{category} List**\nSelect karein ID copy karne ke liye:",
-            reply_markup=reply_markup,
+            f"👤 **Category:** {category}\n"
+            f"🆔 **ID:** `{user_id}`",
             parse_mode="Markdown"
         )
-    else:
-        await update.message.reply_text("❌ Unknown category.")
-
-# --- HANDLE SELECTION (ID Dena) ---
-async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """
-    Jab user list me se kisi item par click karega to ID milegi.
-    """
-    query = update.callback_query
-    await query.answer() # Loading animation band karne ke liye
-
-    data = query.data.split("|")
-    
-    if data[0] == "SEL":
-        category = data[1]
-        name = data[2]
-        item_id = data[3]
-
-        # ID ko `code` format me bhejna taaki copy ho sake
-        response_text = (
-            f"✅ **Selected:** {name} ({category})\n\n"
-            f"🆔 ID: `{item_id}`\n\n"
-            f"(Tap on ID to copy)"
-        )
-
-        # Purane message ko edit karke ID dikhana (ya naya msg bhejna)
-        await query.message.reply_text(response_text, parse_mode="Markdown")
 
 def main():
     app = Application.builder().token(BOT_TOKEN).build()
 
-    # Handlers
+    # Start Command
     app.add_handler(CommandHandler("start", start))
-    
-    # Tile Button Text Handler (Regex se check karega)
-    app.add_handler(MessageHandler(filters.Regex(r'^(👥 Group|📢 Channel|👤 User|🤖 Bot)$'), handle_category))
-    
-    # List Selection Handler
-    app.add_handler(CallbackQueryHandler(button_click))
 
-    print("Bot is running without Web URL...")
+    # Handler: Jab user Group/Channel select kare
+    app.add_handler(MessageHandler(filters.StatusUpdate.CHAT_SHARED, handle_chat_shared))
+
+    # Handler: Jab user User/Bot select kare
+    app.add_handler(MessageHandler(filters.StatusUpdate.USERS_SHARED, handle_users_shared))
+
+    print("Bot is running with Native Selection List...")
     app.run_polling()
 
 if __name__ == "__main__":
     main()
+    
