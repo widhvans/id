@@ -12,22 +12,19 @@ logging.basicConfig(
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     Start command: Neeche 4 Tiles open karega.
-    Har button Telegram ki NATIVE list open karega.
     """
     
     # --- Button 1: Group Select Karne ke liye ---
-    # chat_is_channel=False matlab Group
     btn_group = KeyboardButton(
         text="👥 Select Group",
         request_chat=KeyboardButtonRequestChat(
             request_id=1, 
             chat_is_channel=False,
-            bot_is_member=False # True rakhne se wahi group dikhenge jaha bot add hai
+            bot_is_member=False
         )
     )
 
     # --- Button 2: Channel Select Karne ke liye ---
-    # chat_is_channel=True matlab Channel
     btn_channel = KeyboardButton(
         text="📢 Select Channel",
         request_chat=KeyboardButtonRequestChat(
@@ -38,7 +35,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
     # --- Button 3: User Select Karne ke liye ---
-    # request_is_bot=False matlab sirf Insaan (Users) dikhenge
     btn_user = KeyboardButton(
         text="👤 Select User",
         request_users=KeyboardButtonRequestUsers(
@@ -48,7 +44,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
     # --- Button 4: Bot Select Karne ke liye ---
-    # request_is_bot=True matlab sirf Bots dikhenge
     btn_bot = KeyboardButton(
         text="🤖 Select Bot",
         request_users=KeyboardButtonRequestUsers(
@@ -78,7 +73,7 @@ async def handle_chat_shared(update: Update, context: ContextTypes.DEFAULT_TYPE)
     chat_info = update.message.chat_shared
     chat_id = chat_info.chat_id
     
-    # Pata lagana ki Group hai ya Channel (Request ID se)
+    # Request ID se category pata lagana
     req_id = chat_info.request_id
     category = "Channel" if req_id == 2 else "Group"
 
@@ -89,12 +84,14 @@ async def handle_chat_shared(update: Update, context: ContextTypes.DEFAULT_TYPE)
     )
 
 async def handle_users_shared(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Jab user koi User ya Bot select karega"""
+    """Jab user koi User ya Bot select karega (UPDATED FIX)"""
     users_info = update.message.users_shared
     
-    # Users ki list aati hai (lekin humne single select rakha hai)
-    for user_id in users_info.user_ids:
-        # Pata lagana ki Bot hai ya User (Request ID se)
+    # FIX: 'user_ids' ki jagah 'users' list hoti hai ab naye version me
+    for shared_user in users_info.users:
+        user_id = shared_user.user_id # Object se ID nikalna
+        
+        # Request ID se category pata lagana
         req_id = users_info.request_id
         category = "Bot" if req_id == 4 else "User"
 
@@ -116,7 +113,7 @@ def main():
     # Handler: Jab user User/Bot select kare
     app.add_handler(MessageHandler(filters.StatusUpdate.USERS_SHARED, handle_users_shared))
 
-    print("Bot is running with Native Selection List...")
+    print("Bot is running with Fixed Handlers...")
     app.run_polling()
 
 if __name__ == "__main__":
